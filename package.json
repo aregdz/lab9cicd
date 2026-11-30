@@ -1,0 +1,16 @@
+{
+  "name": "@aregdz/lab9cicd",
+  "version": "0.1.0",
+  "description": "Учебный npm-пакет для лабораторной работы №9 (артефакты CI/CD)",
+  "main": "src/index.js",
+  "private": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "files": ["src/"],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "engines": {"node": ">=20"}
+}
