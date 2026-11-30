@@ -1,0 +1,110 @@
+name: Lab 9 - Package, Publish and Consume
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      package_version: ${{ steps.version.outputs.package_version }}
+    steps:
+      - name: Download source code
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci
+      - name: Run automatic tests
+        run: npm test
+      - name: Set version using commit hash
+        id: version
+        shell: bash
+        run: |
+          VERSION="0.1.0-sha.${GITHUB_SHA::7}"
+          npm version "$VERSION" --no-git-tag-version
+          echo "package_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Package version: $VERSION"
+      - name: Build npm package archive
+        run: |
+          mkdir -p dist
+          npm pack --pack-destination dist
+          ls -lh dist/
+      - name: Save build artifact for 7 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-package-${{ github.run_id }}
+          path: dist/*.tgz
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Node.js for GitHub Packages
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@aregdz'
+      - name: Download artifact from build job
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-package-${{ github.run_id }}
+          path: dist/
+      - name: Inspect package archive
+        run: |
+          ls -lh dist/
+          tar -tzf dist/*.tgz
+      - name: Publish package in GitHub Packages
+        run: npm publish dist/*.tgz --registry=https://npm.pkg.github.com
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  consume:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Node.js for package download
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@aregdz'
+      - name: Download the published version from GitHub Packages
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.package_version }}
+        run: |
+          mkdir -p /tmp/lab9-install
+          for i in 1 2 3 4 5 6; do
+            if npm install --prefix /tmp/lab9-install --no-save --ignore-scripts "@aregdz/lab9cicd@$VERSION"; then
+              echo "Installed published version: $VERSION"
+              exit 0
+            fi
+            echo "Waiting for published package to appear (attempt $i)"
+            sleep 10
+          done
+          exit 1
+      - name: Check the installed package
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.package_version }}
+        run: |
+          node - <<'NODE'
+          const assert = require('node:assert/strict');
+          const pkg = require('/tmp/lab9-install/node_modules/@aregdz/lab9cicd');
+          assert.equal(pkg.greeting('Арег'), 'Привет, Арег!');
+          console.log('Published package test: OK');
+          NODE
+          echo "Version from registry: $VERSION"
