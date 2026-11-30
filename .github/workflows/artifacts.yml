@@ -66,7 +66,7 @@ jobs:
           ls -lh dist/
           tar -tzf dist/*.tgz
       - name: Publish package in GitHub Packages
-        run: npm publish dist/*.tgz --registry=https://npm.pkg.github.com
+        run: npm publish "$(realpath dist/*.tgz)" --registry=https://npm.pkg.github.com
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
